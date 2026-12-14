@@ -2,7 +2,6 @@
 
 import copy
 import hashlib
-import html
 import json
 import importlib.util
 from datetime import datetime
@@ -66,23 +65,22 @@ def on_post_build(config):
         if source == "rss.md" or source.startswith("assets/") or change["status"] == "delete":
             continue
         page = _pages.get(source)
-        if not page and change["status"] != "delete":
+        if page is None:
             continue
-        link = urljoin(config.site_url, page.url if page else "rss/")
-        item = copy.deepcopy(existing.get(link)) if page and link in existing else ET.Element("item")
+        link = urljoin(config.site_url, page.url)
+        item = copy.deepcopy(existing[link]) if link in existing else ET.Element("item")
         def put(name, value):
             node = item.find(name)
             if node is None:
                 node = ET.SubElement(item, name)
             node.text = value
             return node
-        put("title", page.title if page else f"已删除：{Path(source).stem}")
+        put("title", page.title)
         put("link", link)
         if not item.findtext("description"):
-            content = page.content if page else f"<p>文章已删除：{html.escape(source)}</p>"
-            put("description", absolute_urls(content or "", link))
+            put("description", absolute_urls(page.content or "", link))
         put("pubDate", format_datetime(datetime.fromisoformat(change["date"])))
-        if item.find("guid") is None or change["status"] == "delete":
+        if item.find("guid") is None:
             put("guid", f"{config.site_url}#change-{hashlib.sha256(json.dumps(change, sort_keys=True).encode()).hexdigest()}").set("isPermaLink", "false")
         put("category", change["status"])
         entries.append((change, item))
